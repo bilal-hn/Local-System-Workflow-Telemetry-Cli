@@ -114,8 +114,10 @@ def cmd_stats(args: argparse.Namespace) -> None:
 
     print("\n=== CORZ Behavioral Data Summary ===")
     print(f"Total Raw Observations:   {stats['total_raw_events']:,}")
+    print(f"Browser Searches/Watches: {stats.get('total_browser_activities', 0):,}")
     print(f"Modifier Shortcuts Logged: {stats['total_shortcuts']:,}")
     print(f"Terminal Commands:        {stats['total_terminal_commands']:,}")
+    print(f"Git Repo Snapshots:       {stats.get('total_git_activities', 0):,}")
     print(f"Total Episodes Tracked:   {stats['total_episodes']}")
     print(f"Database Path:            {stats['db_path']}")
     size_mb = stats['db_size_bytes'] / (1024 * 1024)

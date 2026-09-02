@@ -275,6 +275,12 @@ class MemoryManager:
             cur.execute("SELECT COUNT(*) as count FROM terminal_history")
             total_terminal = cur.fetchone()["count"]
 
+            cur.execute("SELECT COUNT(*) as count FROM browser_activity")
+            total_browser = cur.fetchone()["count"]
+
+            cur.execute("SELECT COUNT(*) as count FROM git_activity")
+            total_git = cur.fetchone()["count"]
+
             cur.execute("SELECT COUNT(*) as count FROM episodes")
             total_episodes = cur.fetchone()["count"]
 
@@ -298,6 +304,8 @@ class MemoryManager:
                 "total_raw_events": total_events,
                 "total_shortcuts": total_shortcuts,
                 "total_terminal_commands": total_terminal,
+                "total_browser_activities": total_browser,
+                "total_git_activities": total_git,
                 "total_episodes": total_episodes,
                 "first_recorded": ts_row["min_ts"] if ts_row else None,
                 "last_recorded": ts_row["max_ts"] if ts_row else None,
@@ -306,3 +314,66 @@ class MemoryManager:
                 "db_path": str(self.db_path),
                 "db_size_bytes": self.db_path.stat().st_size if self.db_path.exists() else 0,
             }
+
+    # ---------------- Browser Activity ----------------
+    def write_browser_activity(
+        self,
+        environment_id: str,
+        domain: str,
+        action_type: str,
+        query_or_title: str,
+        url: Optional[str] = None,
+        raw_event_id: Optional[int] = None,
+        timestamp: Optional[str] = None,
+    ) -> int:
+        ts = timestamp or get_current_iso_timestamp()
+        with self._get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                INSERT INTO browser_activity (
+                    raw_event_id, timestamp, environment_id, domain, action_type, query_or_title, url
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (raw_event_id, ts, environment_id, domain, action_type, query_or_title, url),
+            )
+            return cur.lastrowid or 0
+
+    # ---------------- Git Activity ----------------
+    def write_git_activity(
+        self,
+        environment_id: str,
+        repo_name: str,
+        repo_path: str,
+        branch: str,
+        commit_hash: Optional[str] = None,
+        commit_message: Optional[str] = None,
+        files_changed: Optional[int] = 0,
+        lines_added: Optional[int] = 0,
+        lines_deleted: Optional[int] = 0,
+        timestamp: Optional[str] = None,
+    ) -> int:
+        ts = timestamp or get_current_iso_timestamp()
+        with self._get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                INSERT INTO git_activity (
+                    timestamp, environment_id, repo_name, repo_path, branch,
+                    commit_hash, commit_message, files_changed, lines_added, lines_deleted
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    ts,
+                    environment_id,
+                    repo_name,
+                    repo_path,
+                    branch,
+                    commit_hash,
+                    commit_message,
+                    files_changed,
+                    lines_added,
+                    lines_deleted,
+                ),
+            )
+            return cur.lastrowid or 0

@@ -171,3 +171,36 @@ CREATE TABLE IF NOT EXISTS collector_state (
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+-- 14. Browser Activity & Search Extraction
+CREATE TABLE IF NOT EXISTS browser_activity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    raw_event_id INTEGER REFERENCES raw_events(id),
+    timestamp TEXT NOT NULL,
+    environment_id TEXT NOT NULL REFERENCES environment(environment_id),
+    domain TEXT NOT NULL,
+    action_type TEXT NOT NULL, -- 'search', 'watch', 'prompt', 'repo', 'browse'
+    query_or_title TEXT NOT NULL,
+    url TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_browser_ts ON browser_activity(timestamp);
+CREATE INDEX IF NOT EXISTS idx_browser_domain ON browser_activity(domain);
+
+-- 15. Git Activity & Repository Tracking
+CREATE TABLE IF NOT EXISTS git_activity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    timestamp TEXT NOT NULL,
+    environment_id TEXT NOT NULL REFERENCES environment(environment_id),
+    repo_name TEXT NOT NULL,
+    repo_path TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    commit_hash TEXT,
+    commit_message TEXT,
+    files_changed INTEGER,
+    lines_added INTEGER,
+    lines_deleted INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_git_ts ON git_activity(timestamp);
+CREATE INDEX IF NOT EXISTS idx_git_repo ON git_activity(repo_name);

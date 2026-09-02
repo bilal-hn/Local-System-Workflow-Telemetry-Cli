@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import os
-import select
 import signal
 import socket
 import sys
@@ -17,8 +16,10 @@ import yaml
 
 from corz.collector.adaptive_sampler import AdaptiveSampler
 from corz.collector.app_observer import AppObserver, WindowState
+from corz.collector.browser_observer import BrowserObserver
 from corz.collector.environment_detector import EnvironmentDetector
 from corz.collector.exclusion_filter import ExclusionFilter
+from corz.collector.git_observer import GitObserver
 from corz.collector.goal_manager import GoalManager
 from corz.collector.input_observer import InputObserver
 from corz.collector.screenshot_observer import ScreenshotObserver
@@ -48,6 +49,8 @@ class CollectorEngine:
         )
         self.adaptive_sampler = AdaptiveSampler(self.config)
         self.goal_manager = GoalManager(self.memory)
+        self.browser_observer = BrowserObserver(self.memory)
+        self.git_observer = GitObserver(self.memory)
 
         self._running = False
         self._wake_event = threading.Event()
@@ -120,7 +123,6 @@ class CollectorEngine:
                     if not data:
                         break
                     text = data.decode("utf-8", errors="ignore")
-                    # Check for window switch or workspace events
                     if any(
                         ev in text
                         for ev in (
@@ -174,7 +176,7 @@ class CollectorEngine:
             window_title=current_win.window_title,
         )
 
-        # Write to SQLite
+        # Write to SQLite raw_events
         raw_id = self.memory.write_raw_event(
             environment_id=self.environment_id,
             application=current_win.application,
@@ -191,6 +193,18 @@ class CollectorEngine:
                 shortcut=sc,
                 raw_event_id=raw_id,
             )
+
+        # Process browser activities (YouTube searches/watches, Google searches, AI prompts)
+        if self.browser_observer.is_browser(current_win.application):
+            self.browser_observer.process_window(
+                app_class=current_win.application,
+                window_title=current_win.window_title,
+                environment_id=self.environment_id,
+                raw_event_id=raw_id,
+            )
+
+        # Record Git activity if working in a repository
+        self.git_observer.record_repo_state(os.getcwd(), self.environment_id)
 
         self.adaptive_sampler.record_capture_done(current_win)
         logger.debug(
