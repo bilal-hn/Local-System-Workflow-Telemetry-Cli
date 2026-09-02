@@ -1,0 +1,18 @@
+[project]
+name = "corz"
+version = "0.1.0"
+description = "CORZ: Chronically Online Replicated Zygote - Personal Behavioral Simulation Agent"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pillow>=10.0.0",
+    "pyyaml>=6.0.0",
+    "psutil>=5.9.0",
+]
+
+[project.scripts]
+corz = "corz.cli:main"
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"

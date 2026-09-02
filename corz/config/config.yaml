@@ -1,0 +1,65 @@
+# CORZ Configuration File
+
+collection:
+  base_interval_seconds: 20
+  burst_interval_seconds: 5
+  inactivity_threshold_seconds: 300
+  screenshot_interval_seconds: 45
+  screenshot_enabled: true
+  screenshot_quality: 75
+  screenshot_max_width: 1920
+  exclusions:
+    applications:
+      - "1Password"
+      - "KeePassXC"
+      - "Bitwarden"
+      - "org.keepassxc.KeePassXC"
+    window_title_patterns:
+      - "*password*"
+      - "*private*"
+      - "*incognito*"
+      - "*banking*"
+      - "*bitwarden*"
+      - "*keepass*"
+      - "*vault*"
+
+environment:
+  keybind_shortcut_allowlist:
+    - "SUPER+*"
+    - "CTRL+C"
+    - "CTRL+V"
+    - "CTRL+X"
+    - "CTRL+Z"
+    - "CTRL+S"
+    - "CTRL+SHIFT+*"
+    - "ALT+TAB"
+    - "ALT+F4"
+
+storage:
+  data_dir: "~/.local/share/corz"
+
+retention:
+  screenshot:
+    retention_days: 7
+    retained_sample_pct: 0.05
+  input_shortcuts:
+    retention_days: 90
+    retained_sample_pct: 1.0
+  terminal_history:
+    retention_days: 180
+    retained_sample_pct: 1.0
+  conversation:
+    retention_days: -1
+
+permissions:
+  take_screenshot: automatic
+  read_file:
+    mode: allow_path_restricted
+    allowed_paths: ["~/Projects/**"]
+    denied_paths: ["~/private/**", "~/.ssh/**"]
+  write_file:
+    mode: allow_path_restricted
+    allowed_paths: ["~/Projects/**"]
+  run_terminal: ask
+  send_message: restricted
+  delete_file: deny
