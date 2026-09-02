@@ -199,40 +199,57 @@ WantedBy=default.target
     print("  systemctl --user enable --now corz-collector.service")
 
 
+CYAN = "\033[38;5;51m"
+BLUE = "\033[38;5;39m"
+PURPLE = "\033[38;5;141m"
+GREEN = "\033[38;5;48m"
+YELLOW = "\033[38;5;220m"
+BOLD = "\033[1m"
+DIM = "\033[2m"
+RESET = "\033[0m"
+
+BANNER = f"""
+{CYAN}  ██████╗ {BLUE}██████╗ {PURPLE}██████╗ {CYAN}███████╗
+{CYAN} ██╔════╝{BLUE}██╔═══██╗{PURPLE}██╔══██╗{CYAN}╚══███╔╝
+{CYAN} ██║     {BLUE}██║   ██║{PURPLE}██████╔╝{CYAN}  ███╔╝ 
+{CYAN} ██║     {BLUE}██║   ██║{PURPLE}██╔══██╗{CYAN} ███╔╝  
+{CYAN} ╚██████╗{BLUE}╚██████╔╝{PURPLE}██║  ██║{CYAN}███████╗
+{CYAN}  ╚═════╝{BLUE} ╚═════╝ {PURPLE}╚═╝  ╚═╝{CYAN}╚══════╝{RESET}
+ {BOLD}CHRONICALLY ONLINE REPLICATED ZYGOTE{RESET}
+ {DIM}Personal Behavioral Agent • CachyOS Edition • v0.1.0{RESET}
+"""
+
+
 def cmd_help(args: Optional[argparse.Namespace] = None) -> None:
-    print("""
-======================================================================
-     CORZ — Chronically Online Replicated Zygote (CLI Cheatsheet)     
-======================================================================
+    print(BANNER)
+    print(f"""{CYAN}╭───────────────────────────────────────────────────────────────────╮{RESET}
+{CYAN}│{RESET}  {BOLD}CORE DAEMON & BACKGROUND SERVICE{RESET}                                 {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz run{RESET}              Start collector in current terminal      {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz setup-service{RESET}    Install systemd auto-start login service {CYAN}│{RESET}
+{CYAN}├───────────────────────────────────────────────────────────────────┤{RESET}
+{CYAN}│{RESET}  {BOLD}GOALS & EPISODE SPRINT TRACKING{RESET}                                  {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz goal "<task>"{RESET}    Start tracking a focused work sprint     {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz goal{RESET}             Check active goal, elapsed focus & status{CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz goal done{RESET}        Mark active goal successfully completed  {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz goal clear{RESET}       Abandon or cancel active goal            {CYAN}│{RESET}
+{CYAN}├───────────────────────────────────────────────────────────────────┤{RESET}
+{CYAN}│{RESET}  {BOLD}PRIVACY & PAUSE CONTROLS{RESET}                                         {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz pause{RESET}            Freeze observation & screenshots         {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz resume{RESET}           Resume observation                       {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz toggle{RESET}           Toggle pause/resume (bind to Hyprland)   {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz status{RESET}           View current state, environment, & goal  {CYAN}│{RESET}
+{CYAN}├───────────────────────────────────────────────────────────────────┤{RESET}
+{CYAN}│{RESET}  {BOLD}METRICS & TRAINING READINESS{RESET}                                     {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz stats{RESET}            Summary of events, apps, & DB footprint  {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz verify{RESET}           Run the 5 ML quality & leak check tests  {CYAN}│{RESET}
+{CYAN}├───────────────────────────────────────────────────────────────────┤{RESET}
+{CYAN}│{RESET}  {BOLD}INTEGRATIONS{RESET}                                                     {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz install-fish-hook{RESET} Install terminal history hook for Fish   {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz help{RESET}             Display this command cheatsheet          {CYAN}│{RESET}
+{CYAN}╰───────────────────────────────────────────────────────────────────╯{RESET}
 
-🚀 COLLECTOR & BACKGROUND DAEMON
-  corz run                      Start the collector engine in the foreground
-  corz setup-service            Generate & configure systemd user auto-start service
-
-🎯 GOAL & FOCUS TRACKING
-  corz goal "<task>"            Start tracking a focused sprint (e.g. corz goal "code lexer")
-  corz goal                     Check current active goal, elapsed time, and status
-  corz goal done                Mark the active goal as successfully completed
-  corz goal clear               Cancel or abandon the active goal
-
-⏸️  PRIVACY & PAUSE CONTROLS
-  corz pause                    Instantly pause all observation, screenshots, and input logs
-  corz resume                   Resume observation and data collection
-  corz toggle                   Toggle pause/resume (ideal for Hyprland: SUPER+SHIFT+P)
-  corz status                   View current collector state, environment, and active goal
-
-📊 DATA INSPECTION & TRAINING QUALITY
-  corz stats                    View summary of recorded events, top apps, and DB size
-  corz verify                   Run the 5 training quality & privacy hygiene checks
-
-🐚 SHELL INTEGRATION
-  corz install-fish-hook        Install automatic terminal command recorder for Fish shell
-  corz help                     Show this command reference
-
-======================================================================
-📁 Local Database: ~/.local/share/corz/corz.db
-📸 Screenshots:   ~/.local/share/corz/screenshots/
-======================================================================
+ {DIM}📁 SQLite Storage:{RESET}  ~/.local/share/corz/corz.db
+ {DIM}📸 Screenshots:{RESET}     ~/.local/share/corz/screenshots/
 """)
 
 
