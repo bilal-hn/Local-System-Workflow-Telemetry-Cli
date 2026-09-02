@@ -82,3 +82,21 @@ class AppObserver:
         except Exception as e:
             logger.debug(f"Error querying active window: {e}")
             return None
+
+    def get_cursor_pos(self) -> Optional[tuple[int, int]]:
+        """Queries cursor position via Hyprland IPC in milliseconds."""
+        if not self.hyprctl_path:
+            return None
+        try:
+            res = subprocess.run(
+                [self.hyprctl_path, "cursorpos"],
+                capture_output=True,
+                text=True,
+                timeout=0.5,
+            )
+            if res.returncode == 0 and "," in res.stdout:
+                parts = res.stdout.strip().split(",")
+                return int(parts[0].strip()), int(parts[1].strip())
+        except Exception:
+            pass
+        return None

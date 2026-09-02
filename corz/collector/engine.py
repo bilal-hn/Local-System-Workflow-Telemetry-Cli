@@ -52,6 +52,7 @@ class CollectorEngine:
         self.browser_observer = BrowserObserver(self.memory)
         self.git_observer = GitObserver(self.memory)
 
+        self._last_cursor_pos: Optional[tuple[int, int]] = None
         self._running = False
         self._wake_event = threading.Event()
         self._hypr_thread: Optional[threading.Thread] = None
@@ -145,6 +146,12 @@ class CollectorEngine:
         if self.is_paused:
             time.sleep(1.0)
             return
+
+        cursor_pos = self.app_observer.get_cursor_pos()
+        if cursor_pos and cursor_pos != self._last_cursor_pos:
+            self._last_cursor_pos = cursor_pos
+            self.input_observer.record_activity_ping(keyboard=0, mouse=1)
+            self.adaptive_sampler.register_activity()
 
         current_win = self.app_observer.get_active_window()
         input_counts = self.input_observer.get_and_reset_counts()
