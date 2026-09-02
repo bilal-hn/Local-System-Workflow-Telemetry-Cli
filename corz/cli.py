@@ -199,12 +199,52 @@ WantedBy=default.target
     print("  systemctl --user enable --now corz-collector.service")
 
 
+def cmd_help(args: Optional[argparse.Namespace] = None) -> None:
+    print("""
+======================================================================
+     CORZ — Chronically Online Replicated Zygote (CLI Cheatsheet)     
+======================================================================
+
+🚀 COLLECTOR & BACKGROUND DAEMON
+  corz run                      Start the collector engine in the foreground
+  corz setup-service            Generate & configure systemd user auto-start service
+
+🎯 GOAL & FOCUS TRACKING
+  corz goal "<task>"            Start tracking a focused sprint (e.g. corz goal "code lexer")
+  corz goal                     Check current active goal, elapsed time, and status
+  corz goal done                Mark the active goal as successfully completed
+  corz goal clear               Cancel or abandon the active goal
+
+⏸️  PRIVACY & PAUSE CONTROLS
+  corz pause                    Instantly pause all observation, screenshots, and input logs
+  corz resume                   Resume observation and data collection
+  corz toggle                   Toggle pause/resume (ideal for Hyprland: SUPER+SHIFT+P)
+  corz status                   View current collector state, environment, and active goal
+
+📊 DATA INSPECTION & TRAINING QUALITY
+  corz stats                    View summary of recorded events, top apps, and DB size
+  corz verify                   Run the 5 training quality & privacy hygiene checks
+
+🐚 SHELL INTEGRATION
+  corz install-fish-hook        Install automatic terminal command recorder for Fish shell
+  corz help                     Show this command reference
+
+======================================================================
+📁 Local Database: ~/.local/share/corz/corz.db
+📸 Screenshots:   ~/.local/share/corz/screenshots/
+======================================================================
+""")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="corz",
         description="CORZ: Chronically Online Replicated Zygote - Behavioral Collector & AI Companion",
     )
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
+
+    # help
+    subparsers.add_parser("help", help="Show full command cheatsheet & functionality reference")
 
     # run
     p_run = subparsers.add_parser("run", help="Run the collector engine in foreground/daemon")
@@ -238,10 +278,11 @@ def main() -> None:
     args = parser.parse_args()
 
     if not args.command:
-        parser.print_help()
+        cmd_help()
         sys.exit(0)
 
     dispatch = {
+        "help": cmd_help,
         "run": cmd_run,
         "pause": cmd_pause,
         "resume": cmd_resume,
@@ -259,7 +300,7 @@ def main() -> None:
     if fn:
         fn(args)
     else:
-        parser.print_help()
+        cmd_help()
 
 
 if __name__ == "__main__":
