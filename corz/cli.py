@@ -60,6 +60,7 @@ def cmd_status(args: argparse.Namespace) -> None:
     print(f"State:            {state_str}")
     print(f"Environment ID:   {status['environment_id']}")
     print(f"Evdev Active:     {status['evdev_active']}")
+    print("Retention Lock:   🛡️ Active (Auto-deletion blocked by safety lock)")
 
     active_goal = status.get("active_goal")
     if active_goal:
@@ -67,6 +68,10 @@ def cmd_status(args: argparse.Namespace) -> None:
         print(f"Goal Started At:  {active_goal.get('start_ts')}")
     else:
         print("Active Goal:      None (Set one with: corz goal \"your task\")")
+    memory = MemoryManager()
+    stats = memory.get_stats_summary()
+    chat_cnt = stats.get("total_conversations", 0)
+    print(f"Chat Bridge:      Active ({chat_cnt} conversation episodes stored)")
     print(f"Status file:      {status['status_file']}\n")
 
 
@@ -118,6 +123,7 @@ def cmd_stats(args: argparse.Namespace) -> None:
     print(f"Modifier Shortcuts Logged: {stats['total_shortcuts']:,}")
     print(f"Terminal Commands:        {stats['total_terminal_commands']:,}")
     print(f"Git Repo Snapshots:       {stats.get('total_git_activities', 0):,}")
+    print(f"Chat Conversations:       {stats.get('total_conversations', 0):,}")
     print(f"Total Episodes Tracked:   {stats['total_episodes']}")
     print(f"Database Path:            {stats['db_path']}")
     size_mb = stats['db_size_bytes'] / (1024 * 1024)
@@ -132,6 +138,138 @@ def cmd_stats(args: argparse.Namespace) -> None:
         for app in stats["top_applications"]:
             print(f"  • {app['application']:<20} {app['app_count']:>5} events")
     print()
+
+
+def cmd_chat(args: argparse.Namespace) -> None:
+    action = getattr(args, "chat_action", None) or "status"
+    memory = MemoryManager()
+
+    if action == "status":
+        stats = memory.get_stats_summary()
+        chat_cnt = stats.get("total_conversations", 0)
+        print("\n=== CORZ Discord Conversation Bridge ===")
+        print(f"Total Stored Episodes:  {chat_cnt}")
+        print("Bridge Endpoint:        http://127.0.0.1:8989/api/chat")
+        print("Status Endpoint:        http://127.0.0.1:8989/api/status")
+        print("Userscript File:        ~/.local/share/corz/corz-discord-bridge.user.js")
+        print("\nCommands:")
+        print("  corz chat list                 - View recent conversation episodes")
+        print("  corz chat import <export.json> - Import historical chat export\n")
+
+    elif action == "list":
+        try:
+            import urllib.request
+            urllib.request.urlopen("http://127.0.0.1:8989/api/flush", timeout=0.5)
+        except Exception:
+            pass
+
+        limit = getattr(args, "limit", None) or 20
+        episodes = memory.get_conversation_episodes(limit=limit)
+        if not episodes:
+            print("\n💡 No conversation episodes recorded yet.")
+            print("Install the userscript from ~/.local/share/corz/corz-discord-bridge.user.js or run 'corz chat import'.\n")
+            return
+
+        print(f"\n=== Recent Conversation Episodes ({len(episodes)}) ===")
+        for ep in episodes:
+            parts = ", ".join(ep.get("participants") or [])
+            transcript = ep.get("transcript") or []
+            msg_count = len(transcript)
+            patterns = ", ".join(ep.get("observed_patterns") or []) or "none"
+            # Format date range if available
+            time_str = ""
+            if transcript and isinstance(transcript, list):
+                t_first = transcript[0].get("ts", "")
+                t_last = transcript[-1].get("ts", "")
+                if t_first:
+                    # Clean display of date / time
+                    date_part = t_first[:10]
+                    time_part = t_first[11:16] if len(t_first) >= 16 else ""
+                    time_str = f" | Date: {date_part} {time_part}"
+            print(f"\nEpisode #{ep['id']} | Context: {ep.get('context')}{time_str} | Messages: {msg_count}")
+            print(f"  Participants: {parts}")
+            print(f"  Patterns:     {patterns}")
+            if transcript:
+                last_few = transcript[-3:]
+                for m in last_few:
+                    ts_snippet = f" ({m['ts'][11:16]})" if m.get("ts") and len(m.get("ts")) >= 16 else ""
+                    print(f"    [{m.get('sender')}]{ts_snippet}: {m.get('text')}")
+        print()
+
+    elif action == "import":
+        file_path = getattr(args, "file", None)
+        if not file_path:
+            print("Error: Please provide a path to a JSON chat export file.")
+            print("Usage: corz chat import <export.json> [--username <name>] [--channel <name>]")
+            return
+
+        from corz.integrations.chat_bridge import HistoricalChatImporter
+        import yaml
+        conf_file = Path(__file__).parent / "config" / "config.yaml"
+        cfg = {}
+        if conf_file.exists():
+            try:
+                with open(conf_file, "r", encoding="utf-8") as f:
+                    cfg = yaml.safe_load(f).get("chat_bridge", {})
+            except Exception:
+                pass
+        default_uname = cfg.get("my_username") or "corz"
+        uname = getattr(args, "username", None) or default_uname
+        importer = HistoricalChatImporter(memory)
+        try:
+            res = importer.import_file(
+                file_path=file_path,
+                target_username=uname,
+                channel_name=getattr(args, "channel", None),
+                gap_minutes=getattr(args, "gap", 30.0) or 30.0,
+            )
+            print("\n=== Chat Import Result ===")
+            print(f"Status:             {res.get('status')}")
+            print(f"Episodes Created:   {res.get('episodes_imported', 0)}")
+            print(f"Messages Scanned:   {res.get('total_messages_scanned', 0)}")
+            print(f"User Turns Found:   {res.get('user_messages_found', 0)}")
+            print(f"Target Channel:     #{res.get('channel')}\n")
+        except Exception as e:
+            print(f"\n❌ Import failed: {e}\n")
+
+
+def cmd_people(args: argparse.Namespace) -> None:
+    action = getattr(args, "people_action", None) or "list"
+    memory = MemoryManager()
+
+    if action == "list":
+        people = memory.get_people()
+        if not people:
+            print("\n💡 No people tracked yet in personal knowledge base.")
+            print("People will automatically be tracked as you chat with them on Discord.\n")
+            return
+
+        print(f"\n=== Tracked Friends & Contacts ({len(people)}) ===")
+        for p in people:
+            topics = ", ".join(p.get("known_topics") or []) or "general"
+            print(f"\n👤 {p['display_name']} ({p.get('relationship', 'friend')})")
+            print(f"   Interactions: {p.get('interaction_frequency', '1 interaction')}")
+            print(f"   Known Topics: {topics}")
+            print(f"   Consent:      {p.get('consent_status', 'granted')}")
+        print()
+
+    elif action == "tag":
+        name = getattr(args, "name", None)
+        rel = getattr(args, "rel", None)
+        topic = getattr(args, "topic", None)
+        if not name:
+            print("Error: Please specify the person's name.")
+            print("Usage: corz people tag <name> --rel 'close friend' [--topic 'gaming']")
+            return
+
+        ok = memory.update_person(name=name, relationship=rel, topic=topic)
+        if ok:
+            print(f"\n✅ Updated profile for '{name}': Relationship = '{rel or 'friend'}'")
+            if topic:
+                print(f"   Added topic: '{topic}'")
+            print()
+        else:
+            print(f"\n❌ Person '{name}' not found. Check name or chat with them first.\n")
 
 
 def cmd_verify(args: argparse.Namespace) -> None:
@@ -233,6 +371,15 @@ def cmd_help(args: Optional[argparse.Namespace] = None) -> None:
 {CYAN}│{RESET}    {GREEN}corz goal done{RESET}        Mark active goal successfully completed  {CYAN}│{RESET}
 {CYAN}│{RESET}    {GREEN}corz goal clear{RESET}       Abandon or cancel active goal            {CYAN}│{RESET}
 {CYAN}├───────────────────────────────────────────────────────────────────┤{RESET}
+{CYAN}│{RESET}  {BOLD}DISCORD CONVERSATION BRIDGE{RESET}                                      {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz chat status{RESET}      Check bridge health, port & conversations{CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz chat list{RESET}        View recent conversation episodes & turns{CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz chat import <f>{RESET}  Import historical chat export (JSON)     {CYAN}│{RESET}
+{CYAN}├───────────────────────────────────────────────────────────────────┤{RESET}
+{CYAN}│{RESET}  {BOLD}PERSONAL KNOWLEDGE BASE (PEOPLE){RESET}                                 {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz people list{RESET}      List tracked friends, topics & counts    {CYAN}│{RESET}
+{CYAN}│{RESET}    {GREEN}corz people tag <n>{RESET}   Tag relationship ('close friend')/topics {CYAN}│{RESET}
+{CYAN}├───────────────────────────────────────────────────────────────────┤{RESET}
 {CYAN}│{RESET}  {BOLD}PRIVACY & PAUSE CONTROLS{RESET}                                         {CYAN}│{RESET}
 {CYAN}│{RESET}    {GREEN}corz pause{RESET}            Freeze observation & screenshots         {CYAN}│{RESET}
 {CYAN}│{RESET}    {GREEN}corz resume{RESET}           Resume observation                       {CYAN}│{RESET}
@@ -281,6 +428,27 @@ def main() -> None:
     subparsers.add_parser("stats", help="Show recorded data statistics")
     subparsers.add_parser("verify", help="Verify training utility and privacy hygiene")
 
+    # chat
+    p_chat = subparsers.add_parser("chat", help="Manage Discord conversation bridge and historical imports")
+    p_chat_sub = p_chat.add_subparsers(dest="chat_action")
+    p_chat_sub.add_parser("status", help="Show chat bridge status and stats")
+    p_chat_list = p_chat_sub.add_parser("list", help="List recent recorded conversation episodes (default: 20)")
+    p_chat_list.add_argument("-n", "--limit", type=int, default=20, help="Number of episodes to show (default: 20)")
+    p_chat_imp = p_chat_sub.add_parser("import", help="Import historical chat export (DiscordChatExporter JSON)")
+    p_chat_imp.add_argument("file", help="Path to exported JSON file")
+    p_chat_imp.add_argument("--username", "-u", default=None, help="Target username or user ID to anchor episodes around (default from config: 'corz')")
+    p_chat_imp.add_argument("--channel", "-c", default=None, help="Override channel name")
+    p_chat_imp.add_argument("--gap", "-g", type=float, default=30.0, help="Inactivity gap in minutes to segment episodes (default: 30)")
+
+    # people
+    p_people = subparsers.add_parser("people", help="Manage personal knowledge base of friends & contacts")
+    p_people_sub = p_people.add_subparsers(dest="people_action")
+    p_people_sub.add_parser("list", help="List all tracked friends, interaction counts, and topics")
+    p_people_tag = p_people_sub.add_parser("tag", help="Tag relationship or add topics for a friend")
+    p_people_tag.add_argument("name", help="Name or handle of the person")
+    p_people_tag.add_argument("--rel", "-r", default="friend", help="Relationship (e.g. 'close friend', 'gaming buddy', 'peer')")
+    p_people_tag.add_argument("--topic", "-t", default=None, help="Add a known interest or topic")
+
     # fish integration
     subparsers.add_parser("install-fish-hook", help="Install Fish shell history recorder hook")
     subparsers.add_parser("setup-service", help="Install systemd user service for auto-start")
@@ -308,6 +476,8 @@ def main() -> None:
         "goal": cmd_goal,
         "stats": cmd_stats,
         "verify": cmd_verify,
+        "chat": cmd_chat,
+        "people": cmd_people,
         "record-cmd": cmd_record_cmd,
         "install-fish-hook": cmd_setup_fish,
         "setup-service": cmd_setup_service,

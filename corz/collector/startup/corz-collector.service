@@ -1,0 +1,13 @@
+[Unit]
+Description=CORZ Behavioral Data Collector Daemon
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/home/bihhlal/Projects/Personal/corz/.venv/bin/corz run
+Restart=always
+RestartSec=3
+Environment=PATH=/home/bihhlal/.gemini/antigravity-cli/bin:/home/bihhlal/.local/bin:/run/user/1000/fnm_multishells/16058_1788364194015/bin:/home/bihhlal/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl
+
+[Install]
+WantedBy=default.target

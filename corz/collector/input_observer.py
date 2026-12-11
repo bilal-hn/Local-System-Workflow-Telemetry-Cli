@@ -39,7 +39,16 @@ class InputObserver:
         self.active_modifiers: Set[str] = set()
         self._thread: Optional[threading.Thread] = None
         self._running: bool = False
-        self.evdev_available: bool = False
+        self.evdev_available: bool = self._check_evdev_permission()
+
+    @staticmethod
+    def _check_evdev_permission() -> bool:
+        try:
+            import evdev  # type: ignore
+            devices = [evdev.InputDevice(path) for path in glob.glob("/dev/input/event*")]
+            return any(os.access(dev.path, os.R_OK) for dev in devices)
+        except Exception:
+            return False
 
     def start(self) -> None:
         """Attempts to start evdev background listeners for keyboard/mouse."""

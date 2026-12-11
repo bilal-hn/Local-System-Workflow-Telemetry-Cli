@@ -2,11 +2,11 @@
 
 collection:
   base_interval_seconds: 20
-  burst_interval_seconds: 5
+  burst_interval_seconds: 2.5
   inactivity_threshold_seconds: 300
-  screenshot_interval_seconds: 45
+  screenshot_interval_seconds: 20
   screenshot_enabled: true
-  screenshot_quality: 75
+  screenshot_quality: 30
   screenshot_max_width: 1920
   exclusions:
     applications:
@@ -39,6 +39,8 @@ storage:
   data_dir: "~/.local/share/corz"
 
 retention:
+  safety_lock: true          # Failsafe: Hard lock preventing any silent/accidental deletion of screenshots
+  enable_auto_deletion: false # Failsafe: Requires explicit user action/confirmation before pruning
   screenshot:
     retention_days: 7
     retained_sample_pct: 0.05
@@ -63,3 +65,15 @@ permissions:
   run_terminal: ask
   send_message: restricted
   delete_file: deny
+
+chat_bridge:
+  enabled: true
+  host: "127.0.0.1"
+  port: 8989
+  my_username: "corz"
+  record_all_participated_chats: true  # Automatically record any chat you actively speak in
+  rolling_buffer_size: 8
+  session_idle_seconds: 180
+  permitted_channels: []
+
+

@@ -15,7 +15,7 @@ class AdaptiveSampler:
     def __init__(self, config: Optional[Dict[str, Any]] = None) -> None:
         coll_cfg = (config or {}).get("collection", {})
         self.base_interval: float = float(coll_cfg.get("base_interval_seconds", 20.0))
-        self.burst_interval: float = float(coll_cfg.get("burst_interval_seconds", 5.0))
+        self.burst_interval: float = float(coll_cfg.get("burst_interval_seconds", 2.5))
         self.inactivity_threshold: float = float(coll_cfg.get("inactivity_threshold_seconds", 300.0))
 
         self.last_capture_time: float = 0.0
@@ -44,8 +44,13 @@ class AdaptiveSampler:
             app_changed = current_window.application != self.last_window.application
             title_changed = current_window.window_title != self.last_window.window_title
             workspace_changed = current_window.workspace != self.last_window.workspace
+            address_changed = (
+                bool(current_window.address)
+                and bool(self.last_window.address)
+                and current_window.address != self.last_window.address
+            )
 
-            if app_changed or workspace_changed:
+            if app_changed or workspace_changed or address_changed:
                 self.in_burst = True
                 return True, "app_switch"
             elif title_changed and time_since_last >= self.burst_interval:

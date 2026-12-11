@@ -17,7 +17,7 @@ import yaml
 from corz.collector.adaptive_sampler import AdaptiveSampler
 from corz.collector.app_observer import AppObserver, WindowState
 from corz.collector.browser_observer import BrowserObserver
-from corz.collector.environment_detector import EnvironmentDetector
+from corz.collector.environment_detector import EnvironmentDetector, ensure_hyprland_env
 from corz.collector.exclusion_filter import ExclusionFilter
 from corz.collector.git_observer import GitObserver
 from corz.collector.goal_manager import GoalManager
@@ -51,6 +51,14 @@ class CollectorEngine:
         self.goal_manager = GoalManager(self.memory)
         self.browser_observer = BrowserObserver(self.memory)
         self.git_observer = GitObserver(self.memory)
+
+        self.chat_bridge = None
+        if self.config.get("chat_bridge", {}).get("enabled", False):
+            try:
+                from corz.integrations.chat_bridge import ChatBridgeServer
+                self.chat_bridge = ChatBridgeServer(self.config, self.memory)
+            except Exception as e:
+                logger.warning(f"Failed to initialize ChatBridgeServer: {e}")
 
         self._last_cursor_pos: Optional[tuple[int, int]] = None
         self._running = False
@@ -103,16 +111,19 @@ class CollectorEngine:
 
     def _hyprland_socket_listener(self) -> None:
         """Listens to Hyprland IPC event socket to wake up sampler instantly on window changes."""
-        runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
-        instance = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
-        if not runtime_dir or not instance:
-            return
-
-        sock_path = Path(runtime_dir) / "hypr" / instance / ".socket2.sock"
-        if not sock_path.exists():
-            return
+        runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
 
         while self._running:
+            instance = ensure_hyprland_env()
+            if not instance:
+                time.sleep(2.0)
+                continue
+
+            sock_path = Path(runtime_dir) / "hypr" / instance / ".socket2.sock"
+            if not sock_path.exists():
+                time.sleep(2.0)
+                continue
+
             try:
                 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 s.connect(str(sock_path))
@@ -177,11 +188,32 @@ class CollectorEngine:
             self.adaptive_sampler.record_capture_done(current_win)
             return
 
-        # Take screenshot
+        # Determine activity type for content-aware capture and retention
+        action_type = None
+        app_clean = (current_win.application or "").lower()
+        title_clean = (current_win.window_title or "").lower()
+
+        if self.browser_observer.is_browser(current_win.application):
+            parsed_be = self.browser_observer.parse_title(current_win.window_title)
+            if parsed_be:
+                action_type = parsed_be.action_type
+        elif any(p in app_clean for p in ("mpv", "vlc", "stremio", "celluloid", "totem", "kodi")):
+            action_type = "watch_video"
+        elif any(r in app_clean for r in ("okular", "zathura", "evince", "calibre", "foliate", "sioyek", "mupdf", "xreader")) or title_clean.endswith((".pdf", ".epub", ".mobi", ".djvu")):
+            action_type = "read_book"
+
+        # Take screenshot with content-aware action_type policy
         screenshot_path = self.screenshot_observer.capture(
             active_app=current_win.application,
             window_title=current_win.window_title,
+            trigger_reason=trigger_reason,
+            action_type=action_type,
         )
+
+        # Build enriched input & tile context summary
+        payload_summary = dict(input_counts)
+        if current_win.visible_tiles:
+            payload_summary["visible_tiles"] = current_win.visible_tiles
 
         # Write to SQLite raw_events
         raw_id = self.memory.write_raw_event(
@@ -189,7 +221,7 @@ class CollectorEngine:
             application=current_win.application,
             window_title=current_win.window_title,
             workspace=current_win.workspace,
-            input_summary=input_counts,
+            input_summary=payload_summary,
             screenshot_path=screenshot_path,
         )
 
@@ -201,14 +233,22 @@ class CollectorEngine:
                 raw_event_id=raw_id,
             )
 
-        # Process browser activities (YouTube searches/watches, Google searches, AI prompts)
-        if self.browser_observer.is_browser(current_win.application):
-            self.browser_observer.process_window(
-                app_class=current_win.application,
-                window_title=current_win.window_title,
-                environment_id=self.environment_id,
-                raw_event_id=raw_id,
-            )
+        # Process browser activities for active window OR co-active reference tiles
+        tiles_to_check = current_win.visible_tiles or [
+            {"class": current_win.application, "title": current_win.window_title, "state": "focused"}
+        ]
+        for tile in tiles_to_check:
+            t_app = tile.get("class", "")
+            t_title = tile.get("title", "")
+            t_state = tile.get("state", "focused")
+            # Only record browser activity for focused or active reference tiles (ignore idle ambient)
+            if t_state in ("focused", "co_active_reference") and self.browser_observer.is_browser(t_app):
+                self.browser_observer.process_window(
+                    app_class=t_app,
+                    window_title=t_title,
+                    environment_id=self.environment_id,
+                    raw_event_id=raw_id,
+                )
 
         # Record Git activity if working in a repository
         self.git_observer.record_repo_state(os.getcwd(), self.environment_id)
@@ -232,6 +272,10 @@ class CollectorEngine:
             daemon=True,
         )
         self._hypr_thread.start()
+
+        # Start Chat Bridge if enabled
+        if self.chat_bridge:
+            self.chat_bridge.start_in_thread()
 
         # Signal handlers
         def _stop_handler(sig: int, frame: Any) -> None:
@@ -257,6 +301,9 @@ class CollectorEngine:
             except Exception as e:
                 logger.error(f"Error in collector loop: {e}", exc_info=True)
                 time.sleep(1.0)
+
+        if self.chat_bridge:
+            self.chat_bridge.stop()
 
         self.input_observer.stop()
         logger.info("CORZ Collector stopped.")

@@ -15,6 +15,51 @@ from corz.memory.memory_manager import MemoryManager
 logger = logging.getLogger("corz.environment")
 
 
+def ensure_hyprland_env() -> Optional[str]:
+    """Ensures HYPRLAND_INSTANCE_SIGNATURE and WAYLAND_DISPLAY are populated in os.environ.
+    Discovers active instances dynamically from runtime directories if needed.
+    """
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    sig = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+
+    # If already set and socket exists, all good
+    if sig and (Path(runtime_dir) / "hypr" / sig / ".socket2.sock").exists():
+        return sig
+
+    # Otherwise auto-discover from /run/user/<uid>/hypr/
+    hypr_dir = Path(runtime_dir) / "hypr"
+    if hypr_dir.exists():
+        try:
+            instances = sorted(
+                [p for p in hypr_dir.iterdir() if p.is_dir() and (p / ".socket2.sock").exists()],
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
+            if instances:
+                sig = instances[0].name
+                os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = sig
+
+                if "WAYLAND_DISPLAY" not in os.environ:
+                    wayland_socks = sorted(
+                        Path(runtime_dir).glob("wayland-[0-9]*"),
+                        key=lambda p: p.stat().st_mtime,
+                        reverse=True,
+                    )
+                    if wayland_socks:
+                        os.environ["WAYLAND_DISPLAY"] = wayland_socks[0].name
+                    else:
+                        os.environ["WAYLAND_DISPLAY"] = "wayland-1"
+
+                if "XDG_CURRENT_DESKTOP" not in os.environ:
+                    os.environ["XDG_CURRENT_DESKTOP"] = "Hyprland"
+
+                return sig
+        except Exception as e:
+            logger.debug(f"Failed to auto-discover Hyprland instance: {e}")
+
+    return None
+
+
 class EnvironmentDetector:
     def __init__(self, memory_manager: Optional[MemoryManager] = None) -> None:
         self.memory = memory_manager or MemoryManager()
@@ -41,6 +86,7 @@ class EnvironmentDetector:
         return system
 
     def detect_desktop_environment(self) -> Tuple[Optional[str], Optional[str]]:
+        ensure_hyprland_env()
         de = os.environ.get("XDG_CURRENT_DESKTOP")
         session = os.environ.get("DESKTOP_SESSION")
         wayland = os.environ.get("WAYLAND_DISPLAY")
